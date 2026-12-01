@@ -33,6 +33,17 @@ new ResizeObserver(() => {
   document.documentElement.style.setProperty('--page-head-h', `${headEl.offsetHeight}px`);
 }).observe(headEl);
 
+// Insignia de origen: en celular va debajo de la navbar, con el contenido (en el título fijo la tapaba
+// la barra); en escritorio vuelve al título, a la derecha. Mismo corte que el CSS (768 px)
+const sourceEl = document.getElementById('data-source');
+const sourceRow = document.getElementById('source-row');
+const mobileQuery = matchMedia('(max-width: 768px)');
+function placeSource() {
+  (mobileQuery.matches ? sourceRow : headEl).appendChild(sourceEl);
+}
+mobileQuery.addEventListener('change', placeSource);
+placeSource();
+
 let current = null;
 function show(name, view, param) {
   current = { name, view, param };

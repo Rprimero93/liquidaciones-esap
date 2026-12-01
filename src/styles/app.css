@@ -134,6 +134,8 @@ ds-sidebar > a[aria-current="page"] > svg { color: var(--color-accent); }
   padding: var(--grid-gutter) var(--space-2) var(--space-3);
   background: var(--app-bg);
 }
+/* Fila de la insignia de origen en celular (la llena app.js); vacía en escritorio */
+.source-row:empty { display: none; }
 /* Los controles de la vista que reciben foco no quedan tapados por el título fijo (WCAG 2.4.11).
    Con scroll-margin y no con scroll-padding en html: este último también movía la página al enfocar
    un día del calendario abierto hacia arriba, y el Datepicker se cierra al hacer scroll */
@@ -762,7 +764,15 @@ a.badge:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2
     box-shadow: 0 4px 14px rgb(15 23 42 / 0.10);
   }
   /* El contenido arranca debajo de la franja de la navbar */
-  #view { margin-top: calc(var(--navbar-height) + var(--navbar-gap) + 2px); } /* + borde de la tarjeta */
+  /* La fila de la insignia de origen arranca debajo de la franja de la navbar (+ 2 px del borde de la
+     tarjeta) y el contenido sigue después; sin insignia (sin JS), el contenido toma ese margen */
+  .source-row {
+    display: flex;
+    margin-top: calc(var(--navbar-height) + var(--navbar-gap) + 2px);
+    margin-bottom: var(--space-3);
+  }
+  .source-row:empty { display: none; }
+  .source-row:empty + #view { margin-top: calc(var(--navbar-height) + var(--navbar-gap) + 2px); }
   /* Con foco, los controles quedan por debajo del título y de la navbar (WCAG 2.4.11) */
   #view :is(a, button, input, textarea, select, [tabindex]) {
     scroll-margin-top: calc(var(--page-head-h, 110px) + var(--navbar-height) + var(--navbar-gap) + var(--space-2));

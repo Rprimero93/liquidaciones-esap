@@ -152,6 +152,12 @@ def navbar_checks(page, label):
     gap = page.evaluate(f"""(() => {{ const bar = {sr}.querySelector('.sidebar').getBoundingClientRect();
         const first = document.querySelector('#view').getBoundingClientRect(); return first.top - bar.bottom; }})()""")
     check(f"{label}: la navbar no tapa el inicio del contenido", gap >= 0, f"{gap:.0f}px")
+    # Insignia de origen (ajuste 2026-12-01): fuera del título fijo, debajo de la navbar y sin solaparse
+    badge = page.evaluate(f"""(() => {{ const bar = {sr}.querySelector('.sidebar').getBoundingClientRect();
+        const b = document.getElementById('data-source'), r = b.getBoundingClientRect();
+        return {{ inHead: !!b.closest('.page-head'), gap: r.top - bar.bottom, h: r.height }}; }})()""")
+    check(f"{label}: insignia de origen debajo de la navbar, fuera del título", not badge["inHead"]
+          and badge["gap"] >= 0 and badge["h"] > 0, str(badge))
     page.evaluate("window.scrollTo(0, 0)")
     # Accesibilidad: los textos ocultos siguen en el árbol (nombre accesible de cada pestaña)
     names = page.eval_on_selector_all("ds-sidebar > a", "els => els.map(e => e.textContent.trim())")

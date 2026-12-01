@@ -18,8 +18,8 @@
 <link rel="stylesheet" href="components/dropdown/dropdown.tokens.css">
 <link rel="stylesheet" href="components/stepper/stepper.tokens.css">
 <link rel="stylesheet" href="components/datepicker/datepicker.tokens.css">
-<link rel="stylesheet" href="styles/app.css">
-<script type="module" src="js/app.js"></script>
+<link rel="stylesheet" href="styles/app.css?v=20261201">
+<script type="module" src="js/app.js?v=20261201"></script>
 </head>
 <body>
 <div class="app">
@@ -40,6 +40,9 @@
       <!-- Insignia de origen: enlaza a la vista Respaldo (exportar, importar, restablecer) -->
       <a class="badge" id="data-source" href="#/respaldo" title="Origen de los datos — ir a Respaldo"></a>
     </header>
+    <!-- En celular app.js mueve aquí la insignia de origen: debajo de la navbar y con el contenido
+         (en el título fijo quedaba tapada por la barra); en escritorio queda vacía y oculta -->
+    <div class="source-row" id="source-row"></div>
     <section id="view" aria-live="polite"></section>
   </main>
 </div>
