@@ -26,6 +26,13 @@ function markActive(name) {
   });
 }
 
+// Alto del título fijo en --page-head-h: en celular la navbar va fija justo debajo y el alto
+// cambia con el ancho (la insignia de origen baja a otra línea)
+const headEl = document.querySelector('.page-head');
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--page-head-h', `${headEl.offsetHeight}px`);
+}).observe(headEl);
+
 let current = null;
 function show(name, view, param) {
   current = { name, view, param };

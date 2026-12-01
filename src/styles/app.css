@@ -729,28 +729,44 @@ a.badge:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2
 
 /* Móvil: la Sidebar pasa a barra horizontal (mismo corte que sidebar.core.js) */
 @media (max-width: 768px) {
-  .app { flex-direction: column; align-items: stretch; gap: var(--spacing-group);
-    /* espacio abajo para que la barra fija no tape el final de la página */
-    padding-bottom: calc(var(--navbar-height) + 2 * var(--navbar-gap) + env(safe-area-inset-bottom, 0px)); }
-  /* Navbar inferior (referencia: video navbar.mp4 de Ricardo): barra blanca flotante con solo íconos;
-     la pestaña activa se expande en una píldora azul con ícono y texto. Sin marca ni botones de
-     contraer/cerrar: en celular el menú siempre está visible (anula [hidden] y collapsed del Core) */
+  .app { flex-direction: column; align-items: stretch; gap: var(--spacing-group); }
+  /* Navbar (referencia: video navbar.mp4 de Ricardo): barra blanca con solo íconos; la pestaña activa
+     se expande en una píldora azul con ícono y texto. Sin marca ni botones de contraer/cerrar: en
+     celular el menú siempre está visible (anula [hidden] y collapsed del Core).
+     Ajuste 2026-12-01: fija justo DEBAJO del título fijo (antes, abajo). La parte `sidebar` es una
+     franja a todo el ancho con el fondo de la página (tapa lo que pasa por debajo, también a los lados
+     de las esquinas redondeadas) y la parte `links` es la tarjeta blanca. --page-head-h lo mide app.js */
   .app ds-sidebar::part(head),
   .app ds-sidebar::part(reopen-button) { display: none; }
   .app ds-sidebar::part(sidebar) {
     display: flex;
     position: fixed;
-    left: var(--navbar-gap);
-    right: var(--navbar-gap);
-    bottom: calc(var(--navbar-gap) + env(safe-area-inset-bottom, 0px));
-    top: auto;
+    top: var(--page-head-h, 110px);
+    left: 0;
+    right: 0;
+    bottom: auto;
     width: auto;
     z-index: 20;
-    padding: var(--space-2);
-    border-radius: 20px;
-    box-shadow: 0 8px 24px rgb(15 23 42 / 0.14);
+    padding: 0 var(--grid-gutter) var(--navbar-gap);
+    background: var(--app-bg);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
-  .app ds-sidebar::part(links) { flex: 1; flex-wrap: nowrap; justify-content: space-around; gap: var(--space-1); }
+  .app ds-sidebar::part(links) {
+    flex: 1; flex-wrap: nowrap; justify-content: space-around; gap: var(--space-1);
+    padding: var(--space-2);
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 20px;
+    box-shadow: 0 4px 14px rgb(15 23 42 / 0.10);
+  }
+  /* El contenido arranca debajo de la franja de la navbar */
+  #view { margin-top: calc(var(--navbar-height) + var(--navbar-gap) + 2px); } /* + borde de la tarjeta */
+  /* Con foco, los controles quedan por debajo del título y de la navbar (WCAG 2.4.11) */
+  #view :is(a, button, input, textarea, select, [tabindex]) {
+    scroll-margin-top: calc(var(--page-head-h, 110px) + var(--navbar-height) + var(--navbar-gap) + var(--space-2));
+  }
   .app ds-sidebar > a {
     flex-direction: row;
     gap: 0;
@@ -774,8 +790,6 @@ a.badge:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2
   }
   .app ds-sidebar > a[aria-current="page"] > svg { color: var(--navbar-active-text); }
   .app ds-sidebar > a[aria-current="page"] .nav-label { max-width: 8em; opacity: 1; }
-  /* Los avisos flotantes suben por encima de la barra */
-  .toast-stack { bottom: calc(var(--navbar-height) + 2 * var(--navbar-gap) + env(safe-area-inset-bottom, 0px)); }
   .list-link { grid-template-columns: 1fr auto; }
   .list-sub { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
   /* Tabla de la Consulta en móvil: sin encabezado; número + estado + avance arriba, contratista abajo */

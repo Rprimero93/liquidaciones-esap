@@ -112,15 +112,19 @@ def header_ink_checks(page, label):
 
 
 def navbar_checks(page, label):
-    """Celular: navbar inferior fija (video navbar.mp4); solo la pestaña activa muestra su texto en una píldora."""
+    """Celular: navbar fija debajo del título fijo (ajuste 2026-12-01; antes abajo, video navbar.mp4);
+    solo la pestaña activa muestra su texto en una píldora."""
     sr = "document.querySelector('ds-sidebar').shadowRoot"
     bar = page.evaluate(f"""(() => {{ const r = {sr}.querySelector('.sidebar').getBoundingClientRect();
         const s = getComputedStyle({sr}.querySelector('.sidebar'));
+        const k = {sr}.querySelector('.links').getBoundingClientRect();
         return {{ top: r.top, bottom: r.bottom, left: r.left, right: r.right, pos: s.position,
+                 cardLeft: k.left, cardRight: k.right, headBottom: document.querySelector('.page-head').getBoundingClientRect().bottom,
                  head: {sr}.querySelector('.head').getBoundingClientRect().height }}; }})()""")
     vw, vh = page.evaluate("[innerWidth, innerHeight]")
-    check(f"{label}: navbar fija abajo, dentro de la pantalla y sin encabezado", bar["pos"] == "fixed"
-          and 0 < vh - bar["bottom"] <= 24 and bar["left"] >= 8 and vw - bar["right"] >= 8 and bar["head"] == 0, str(bar))
+    check(f"{label}: navbar fija debajo del título, dentro de la pantalla y sin encabezado", bar["pos"] == "fixed"
+          and abs(bar["top"] - bar["headBottom"]) < 1 and bar["cardLeft"] >= 8 and vw - bar["cardRight"] >= 8
+          and bar["head"] == 0, str(bar))
     tops = page.eval_on_selector_all("ds-sidebar > a", "els => els.map(e => Math.round(e.getBoundingClientRect().top))")
     check(f"{label}: 4 pestañas en una sola fila", len(tops) == 4 and len(set(tops)) == 1, str(tops))
     for route in ("tablero", "consulta", "ficha", "respaldo"):
@@ -142,12 +146,12 @@ def navbar_checks(page, label):
               and all(o[1] == 0 for o in others) and all(s[5] for s in st))
         check(f"{label}: navbar con '{route}' activa en píldora azul y texto ≥ 7:1", ok,
               f"activa {active[1:5]}; contraste {contrast(active[4], active[3]):.2f}")
-    # El final de la página queda por encima de la barra al bajar del todo
-    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-    page.wait_for_function("Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1", timeout=2000)
+    # Arriba de la página, el contenido empieza debajo de la franja de la navbar (no queda tapado)
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_function("scrollY === 0", timeout=2000)
     gap = page.evaluate(f"""(() => {{ const bar = {sr}.querySelector('.sidebar').getBoundingClientRect();
-        const last = document.querySelector('#view').getBoundingClientRect(); return bar.top - last.bottom; }})()""")
-    check(f"{label}: la navbar no tapa el final del contenido", gap >= 0, f"{gap:.0f}px")
+        const first = document.querySelector('#view').getBoundingClientRect(); return first.top - bar.bottom; }})()""")
+    check(f"{label}: la navbar no tapa el inicio del contenido", gap >= 0, f"{gap:.0f}px")
     page.evaluate("window.scrollTo(0, 0)")
     # Accesibilidad: los textos ocultos siguen en el árbol (nombre accesible de cada pestaña)
     names = page.eval_on_selector_all("ds-sidebar > a", "els => els.map(e => e.textContent.trim())")
@@ -231,7 +235,7 @@ def phase2(page, label):
         check(f"{label}: ruta {route} desde la Sidebar", current == [route], str(current))
 
     # Título fijo arriba (ajuste 2026-12-01): tras bajar en la Consulta (página larga) sigue pegado al
-    # borde superior, con fondo opaco y por encima del contenido; en móvil la barra de menú sigue abajo
+    # borde superior, con fondo opaco y por encima del contenido; en móvil la navbar va fija justo debajo
     goto_route(page, "consulta")
     page.evaluate("scrollTo(0, 600)")
     page.wait_for_timeout(100)
@@ -239,14 +243,14 @@ def phase2(page, label):
         const h = document.querySelector('.page-head'), r = h.getBoundingClientRect();
         const hit = document.elementFromPoint(innerWidth - 8 > r.right ? r.left + 4 : r.right - 4, r.bottom - 2);
         const nav = document.querySelector('ds-sidebar').shadowRoot.querySelector('[part~="sidebar"]').getBoundingClientRect();
-        return {scrolled: scrollY, top: r.top, bg: getComputedStyle(h).backgroundColor,
+        return {scrolled: scrollY, top: r.top, bottom: r.bottom, bg: getComputedStyle(h).backgroundColor,
                 covers: h.contains(hit), navTop: nav.top, vh: innerHeight};
     })()""")
     check(f"{label}: título fijo arriba al hacer scroll",
           head["scrolled"] > 0 and abs(head["top"]) < 1 and head["bg"] == "rgb(245, 247, 250)" and head["covers"],
           str(head))
     if label == "movil":
-        check(f"{label}: barra de menú sigue abajo con el título fijo", head["navTop"] > head["vh"] / 2, str(head))
+        check(f"{label}: navbar fija debajo del título al hacer scroll", abs(head["navTop"] - head["bottom"]) < 1, str(head))
     page.evaluate("scrollTo(0, 0)")
 
     # Datos leídos de la semilla
@@ -893,7 +897,9 @@ def table_checks(page, label):
     page.wait_for_selector("[data-list='contratos'] a[data-id]")
     page.mouse.move(0, 0)
     cards = page.eval_on_selector_all(".card", "els => [...new Set(els.map(e => getComputedStyle(e).backgroundColor))]")
-    side = page.eval_on_selector("ds-sidebar", "e => getComputedStyle(e.shadowRoot.querySelector('.sidebar')).backgroundColor")
+    # En celular la tarjeta blanca es la parte `links` (la parte `sidebar` es la franja con el fondo de la página)
+    part = ".links" if label == "movil" else ".sidebar"
+    side = page.eval_on_selector("ds-sidebar", f"e => getComputedStyle(e.shadowRoot.querySelector('{part}')).backgroundColor")
     check(f"{label}: tarjetas y menú blancos", cards == ["rgb(255, 255, 255)"] and side == "rgb(255, 255, 255)", f"{cards} {side}")
     try:  # si el cursor estaba sobre una fila, su fondo vuelve con transición: esperar al final (tope 2 s)
         page.wait_for_function("""[...document.querySelectorAll("[data-list='contratos'] li > a")]
