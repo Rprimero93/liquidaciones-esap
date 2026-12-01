@@ -120,7 +120,25 @@ ds-sidebar > a[aria-current="page"] > svg { color: var(--color-accent); }
   align-items: center;
   justify-content: space-between;
   gap: var(--spacing-inline-md);
-  margin-bottom: var(--spacing-group);
+  /* el relleno inferior del título fijo descuenta del espacio original al contenido */
+  margin-bottom: calc(var(--spacing-group) - var(--space-3));
+  /* Título fijo arriba al hacer scroll (ajuste 2026-12-01). Sube sobre el relleno superior de .app
+     para quedar pegado al borde de la ventana sin franja por donde se vea el contenido; el fondo
+     es el de la página para tapar lo que pasa por debajo. z-index bajo la barra móvil (20) */
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin-top: calc(-1 * var(--grid-gutter));
+  /* 8 px más a cada lado (dentro del margen y del espacio con el menú) para tapar la sombra lateral de las tarjetas */
+  margin-inline: calc(-1 * var(--space-2));
+  padding: var(--grid-gutter) var(--space-2) var(--space-3);
+  background: var(--app-bg);
+}
+/* Los controles de la vista que reciben foco no quedan tapados por el título fijo (WCAG 2.4.11).
+   Con scroll-margin y no con scroll-padding en html: este último también movía la página al enfocar
+   un día del calendario abierto hacia arriba, y el Datepicker se cierra al hacer scroll */
+#view :is(a, button, input, textarea, select, [tabindex]) {
+  scroll-margin-top: calc(var(--grid-gutter) + 67px + var(--space-3) + var(--space-2));
 }
 /* Símbolo ESAP a la izquierda del título: el SVG trae margen interno (el dibujo ocupa ~68 % del
    alto), así que 48 px de archivo dejan el dibujo a la altura del título (mínimo de marca: 32 px).

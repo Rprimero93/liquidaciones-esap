@@ -7,7 +7,7 @@ fases_reabiertas: 0
 # Progreso — Resumen — Liquidaciones_ESAP
 
 > Cargar junto con `01_INDEX.md` al iniciar cualquier tarea sobre este proyecto.
-> Última actualización: 2026-11-23.
+> Última actualización: 2026-12-01.
 
 ## Estado actual
 
@@ -75,6 +75,8 @@ fases_reabiertas: 0
 - **Ajuste posterior al cierre** (2026-11-23, marcador `ajuste_en_curso`, ya retirado): a pedido de Ricardo (con una captura marcada), el título y «LIQUIDACIÓN DE CONTRATOS» quedan **dentro del alto del dibujo del símbolo** y el tema pasa **debajo** del título (antes era antetítulo y sobresalía por arriba; el título bajaba de las letras E·S·A·P). El bloque de texto mide 49 px y baja 8 px, con el título arriba y el subtítulo abajo (`space-between`), así la alineación no depende del tamaño del título. En celular el título se ajusta al ancho (`clamp`, 20–32 px) y el subtítulo también (11–14 px), en una línea: «Ficha del contrato» se partía en dos a 390 y 360 px. La alineación se midió por píxeles (tinta de cada pieza con las otras ocultas): ±1 px en escritorio, 390, 360 y 320 px. Validación: `validar_app.py` 307/307, 2 corridas (verificación nueva por píxeles en escritorio, celular y 360 px; sale la que comparaba la caja del símbolo con el bloque), recorrido 54/54 y `pytest` 18/18.
 
 - **Ajuste posterior al cierre** (2026-11-23, marcador `ajuste_en_curso`, ya retirado) — **conector del Stepper**, hallazgo de la Fase 7 resuelto: en el Core el `::after` empieza a 48 px fijos y el círculo se centra en su fila, así que con nombres de una línea no quedaba conector visible entre pasos cerrados y con dos quedaba un tramo suelto. En `app.css`, sin tocar el componente: el círculo va arriba de su fila, el nombre se centra con él en su primera línea (`padding-top: (círculo − 1lh) / 2`) y el conector va del borde inferior de cada círculo al superior del siguiente (`top`/`bottom` del `::after` desde el documento, que gana a `:host`). Validación: `validar_app.py` 309/309, 2 corridas (verificación nueva: conector de círculo a círculo en los 11 tramos, con 3 nombres de dos líneas en celular), recorrido 54/54 y `pytest` 18/18.
+
+- **Ajuste posterior al cierre** (2026-12-01, marcador `ajuste_en_curso`, ya retirado) — **título fijo arriba:** el encabezado de la página (símbolo ESAP, título, subtítulo e insignia de origen) queda pegado al borde superior al hacer scroll (`position: sticky` con el fondo de la página, sube sobre el relleno de `.app` y se ensancha 8 px por lado para tapar la sombra lateral de las tarjetas). El menú no cambia: lateral fijo en escritorio y barra fija abajo en celular (opción elegida por Ricardo entre «barra también arriba en celular» y «barra superior horizontal en todo tamaño»). Los controles de la vista llevan `scroll-margin-top` para no quedar tapados al recibir foco (WCAG 2.4.11). Se descartó `scroll-padding-top` en `html`: desplazaba la página al enfocar un día del calendario y el Datepicker se cierra con el scroll (lo detectó la prueba en celular). Validación: `validar_app.py` 312/312, 2 corridas (verificación nueva: tras bajar, el título sigue arriba, opaco y por encima del contenido; en celular la barra sigue abajo), recorrido 54/54 y `pytest` 18/18. **Pendiente de publicar** en GitHub Pages (`bash scripts/publicar_github.sh`, con aprobación de Ricardo).
 
 ## Bloqueos
 

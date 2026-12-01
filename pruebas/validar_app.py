@@ -230,6 +230,25 @@ def phase2(page, label):
         current = page.eval_on_selector_all("ds-sidebar a[aria-current='page']", "els => els.map(e => e.dataset.route)")
         check(f"{label}: ruta {route} desde la Sidebar", current == [route], str(current))
 
+    # Título fijo arriba (ajuste 2026-12-01): tras bajar en la Consulta (página larga) sigue pegado al
+    # borde superior, con fondo opaco y por encima del contenido; en móvil la barra de menú sigue abajo
+    goto_route(page, "consulta")
+    page.evaluate("scrollTo(0, 600)")
+    page.wait_for_timeout(100)
+    head = page.evaluate("""(() => {
+        const h = document.querySelector('.page-head'), r = h.getBoundingClientRect();
+        const hit = document.elementFromPoint(innerWidth - 8 > r.right ? r.left + 4 : r.right - 4, r.bottom - 2);
+        const nav = document.querySelector('ds-sidebar').shadowRoot.querySelector('[part~="sidebar"]').getBoundingClientRect();
+        return {scrolled: scrollY, top: r.top, bg: getComputedStyle(h).backgroundColor,
+                covers: h.contains(hit), navTop: nav.top, vh: innerHeight};
+    })()""")
+    check(f"{label}: título fijo arriba al hacer scroll",
+          head["scrolled"] > 0 and abs(head["top"]) < 1 and head["bg"] == "rgb(245, 247, 250)" and head["covers"],
+          str(head))
+    if label == "movil":
+        check(f"{label}: barra de menú sigue abajo con el título fijo", head["navTop"] > head["vh"] / 2, str(head))
+    page.evaluate("scrollTo(0, 0)")
+
     # Datos leídos de la semilla
     goto_route(page, "tablero")
     total = page.text_content("[data-kpi='contratos'] .kpi-value").strip()
