@@ -14,7 +14,7 @@ const STATUS_PLURAL = { cerrado: 'Cerrados', paralizado: 'Paralizados', 'en-tram
 
 export const title = 'Tablero';
 
-const BAR_STAGGER_MS = 120; // retardo entre barras
+const BAR_STAGGER_MS = 90; // retardo entre barras (escalonado "amplio" de MOTION.md)
 
 // Anillo de progreso (gráfico radial): pista completa + arco del valor, que arranca arriba
 const RING_R = 40;
@@ -222,12 +222,141 @@ export function render(container) {
   container.querySelectorAll('[data-status-link]').forEach((a) => {
     a.addEventListener('click', () => showStatus(a.dataset.statusLink));
   });
-  // Arranca la animación en el siguiente cuadro (las barras parten en ancho 0)
-  requestAnimationFrame(() => requestAnimationFrame(() => {
+  fitShortTitles(container);
+  // Animación de entrada solo la primera vez que se pinta el tablero tras cargar la página;
+  // al volver desde otra vista (o al repintar por un cambio de datos) todo aparece ya armado
+  introObserver?.disconnect();
+  const animate = !introDone && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  introDone = true;
+  if (animate) {
+    intro(container);
+  } else {
+    container.querySelector('.dash-cols').classList.add('dash-static');
+    container.querySelector('.kpi-row').classList.add('dash-static');
     container.querySelector('[data-bars]')?.classList.add('is-in');
     container.querySelector('.ring')?.classList.add('is-in');
-  }));
-  fitShortTitles(container);
+  }
+}
+
+/*
+ * Coreografía de entrada (propuesta aprobada con GIF el 2026-12-15). Tokens de
+ * Herramientas/Motion/Motion_Graphics/nucleo/MOTION.md: revelado 420 ms, firma 900 ms (cifras que
+ * cuentan), barra 600 ms, escalonado amplio 90 ms (tarjetas, barras), estándar 60 ms (chips),
+ * ajustado 40 ms (filas); easing "entrada" (expo.out). Las clases intro-* están en app.css.
+ */
+const INTRO = {
+  reveal: 420, firma: 900, bar: 600,
+  amplio: 90, estandar: 60, ajustado: 40,
+  kpi0: 250, // las tarjetas KPI entran tras el encabezado
+  sec0: 770, // las dos secciones, tras las KPI (kpi0 + 3 × amplio + 250)
+  rows: 14, // filas del semáforo con entrada escalonada (el resto aparece con su sección)
+};
+let introDone = false;
+let introObserver = null;
+
+const easeOutExpo = (x) => (x >= 1 ? 1 : 1 - 2 ** (-10 * x));
+
+/** Marca un elemento con una entrada (rise | slide | fade-rise | pop) que arranca a los `delay` ms. */
+function enter(el, kind, delay) {
+  if (!el) return;
+  el.style.setProperty('--d', `${Math.round(delay)}ms`);
+  el.classList.add(`intro-${kind}`);
+  // Se quita al terminar: el encabezado es fijo y no debe repetir la entrada
+  const done = (e) => {
+    if (e.target !== el) return; // el evento sube desde los hijos que también animan
+    el.removeEventListener('animationend', done);
+    el.classList.remove(`intro-${kind}`);
+    el.style.removeProperty('--d');
+  };
+  el.addEventListener('animationend', done);
+}
+
+/**
+ * Cifra que cuenta desde 0 hasta su texto final, con el mismo formato (decimales y separador).
+ * Mientras cuenta, #view lleva aria-busy para que el lector de pantalla no anuncie cada número.
+ */
+let counting = 0;
+function countUp(el, delay, duration) {
+  const final = el?.textContent;
+  const m = final?.match(/[\d.,]+/);
+  if (!m) return;
+  const decimals = (m[0].split(',')[1] || '').length;
+  const value = parseFloat(m[0].replace(/\./g, '').replace(',', '.'));
+  const view = document.getElementById('view');
+  const show = (x) => {
+    el.textContent = final.replace(m[0], x.toLocaleString('es-CO', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }));
+  };
+  counting += 1;
+  view.setAttribute('aria-busy', 'true');
+  show(0);
+  const t0 = performance.now() + delay;
+  const step = (now) => {
+    const p = easeOutExpo(Math.max(0, (now - t0) / duration));
+    if (p < 1) { show(value * p); requestAnimationFrame(step); return; }
+    el.textContent = final;
+    counting -= 1;
+    if (!counting) view.removeAttribute('aria-busy');
+  };
+  requestAnimationFrame(step);
+}
+
+function intro(container) {
+  const t0 = performance.now();
+  const I = INTRO;
+
+  // 1. Encabezado: símbolo, título, tema e insignia de origen
+  enter(document.querySelector('.brand-symbol'), 'pop', 0);
+  enter(document.getElementById('page-title'), 'slide', I.estandar);
+  enter(document.querySelector('.page-head .eyebrow'), 'slide', 2 * I.estandar);
+  enter(document.getElementById('data-source'), 'fade-rise', 3 * I.estandar);
+
+  // 2. Tarjetas KPI de izquierda a derecha; 3. sus cifras cuentan cuando la tarjeta casi se asentó
+  container.querySelectorAll('.kpi').forEach((card, i) => {
+    const d = I.kpi0 + i * I.amplio;
+    enter(card, 'rise', d);
+    enter(card.querySelector('.kpi-label'), 'slide', d + 80);
+    card.querySelectorAll('.kpi-value').forEach((v, j) => countUp(v, d + 150 + j * I.estandar, I.firma));
+  });
+  const ring = container.querySelector('.ring');
+  if (ring) {
+    ring.style.setProperty('--ring-delay', `${I.kpi0 + I.amplio + 150}ms`);
+    requestAnimationFrame(() => requestAnimationFrame(() => ring.classList.add('is-in')));
+  }
+
+  // 4. Secciones: entran tras las KPI o, si están fuera de la pantalla (celular), al aparecer al bajar
+  const sections = [...container.querySelectorAll('.dash-cols > section')];
+  sections.forEach((sec) => sec.classList.add('intro-wait'));
+  const startSection = (sec, i) => {
+    const d = Math.max(0, I.sec0 + i * I.amplio - (performance.now() - t0));
+    sec.classList.remove('intro-wait');
+    enter(sec, 'rise', d);
+    enter(sec.querySelector('.section-title'), 'slide', d + 80);
+    enter(sec.querySelector('.hint'), 'fade-rise', d + 140);
+    const inner = d + 300; // lo de adentro arranca cuando la tarjeta ya está casi en su lugar
+    const bars = sec.querySelector('[data-bars]');
+    if (bars) {
+      // 5. Barras: receta fija (una por una, de mayor a menor, barrido a la derecha); la cifra cuenta con su barra
+      bars.querySelectorAll('.bar-row').forEach((row, k) => {
+        const b = inner + k * I.amplio;
+        enter(row.querySelector('.bar-label'), 'slide', b - 50);
+        enter(row.querySelector('.bar-value'), 'fade-rise', b);
+        countUp(row.querySelector('.bar-value'), b, I.bar);
+      });
+      setTimeout(() => bars.classList.add('is-in'), inner);
+    }
+    // 6. Semáforo: chips escalonados y las primeras filas de la lista en cascada
+    sec.querySelectorAll('.level-filter').forEach((c, k) => enter(c, 'pop', inner + k * I.estandar));
+    enter(sec.querySelector('.deadline-count'), 'fade-rise', inner + 250);
+    [...sec.querySelectorAll('.deadline-list li')].slice(0, I.rows)
+      .forEach((li, k) => enter(li, 'slide', inner + 300 + k * I.ajustado));
+  };
+  introObserver = new IntersectionObserver((entries) => {
+    entries.filter((e) => e.isIntersecting).forEach((e) => {
+      introObserver.unobserve(e.target);
+      startSection(e.target, sections.indexOf(e.target));
+    });
+  }, { threshold: 0.1 });
+  sections.forEach((sec) => introObserver.observe(sec));
 }
 
 /**

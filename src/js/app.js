@@ -7,7 +7,7 @@ import '../components/stepper/stepper.core.js';
 import '../components/datepicker/datepicker.core.js';
 import * as store from './store.js';
 import { start } from './router.js';
-import * as tablero from '../views/tablero.js';
+import * as tablero from '../views/tablero.js?v=20261215'; // versión: el celular no usa el tablero viejo de su caché
 import * as consulta from '../views/consulta.js';
 import * as ficha from '../views/ficha.js';
 import * as respaldo from '../views/respaldo.js';

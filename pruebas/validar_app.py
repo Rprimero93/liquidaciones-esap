@@ -63,6 +63,12 @@ def goto_route(page, route):
     page.evaluate(f"location.hash = '#/{route}'")
     page.wait_for_function(f"document.querySelector('ds-sidebar a[data-route=\"{route.split('/')[0]}\"]')"
                            ".getAttribute('aria-current') === 'page'", timeout=5000)
+    wait_counts(page)
+
+
+def wait_counts(page):
+    """Espera a que las cifras del tablero terminen de contar (animación de entrada: #view con aria-busy)."""
+    page.wait_for_function("!document.getElementById('view').hasAttribute('aria-busy')", timeout=10000)
 
 
 def header_ink(page):
@@ -634,21 +640,38 @@ def deadlines(today):
     return sorted(out, key=lambda r: float("inf") if r[1] is None else r[1])
 
 
+INTRO_SPY_JS = """document.addEventListener('DOMContentLoaded', () => {
+  const view = document.getElementById('view');
+  const mo = new MutationObserver(() => {
+    const kpis = [...view.querySelectorAll('.kpi-row > .kpi')];
+    if (!kpis.length || window.__intro) return;
+    const d = kpis.map(k => parseFloat(k.style.getPropertyValue('--d')));
+    window.__intro = { classes: kpis.every(k => k.classList.contains('intro-rise')),
+      staggered: d.every((x, i) => i === 0 || x > d[i - 1]),
+      busy: view.hasAttribute('aria-busy'),
+      first: view.querySelector("[data-kpi='contratos'] .kpi-value").textContent.trim() };
+    mo.disconnect();
+  });
+  mo.observe(view, { childList: true, subtree: true });
+});"""
+
+
 def phase5(page, label):
     # Datos limpios (la fase 4 los modifica)
     page.evaluate("localStorage.clear()")
     page.goto(page.url.split("#")[0] + "#/tablero", wait_until="networkidle")
     page.reload(wait_until="networkidle")
-    page.wait_for_selector("[data-bars] .bar")
+    page.wait_for_selector("[data-bars] .bar", state="attached")  # en celular las barras esperan a aparecer al bajar
+    wait_counts(page)
     today = date.fromisoformat(page.evaluate(
         "(() => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); })()"))
 
     # Tarjeta Avance general: anillo con el valor al centro; la descripción solo al pasar el cursor / tocar
     gp = general_progress()
     page.wait_for_function("""(() => { const c = document.querySelector('.ring-value'); const C = 2 * Math.PI * 40;
-        return Math.abs(parseFloat(getComputedStyle(c).strokeDashoffset) - C * (1 - Number(c.dataset.value))) < 0.5; })()""",
+        return Math.abs(parseFloat(getComputedStyle(c).strokeDashoffset.replace("calc(", "")) - C * (1 - Number(c.dataset.value))) < 0.5; })()""",
                            timeout=5000)
-    arc = page.eval_on_selector(".ring-value", "c => 1 - parseFloat(getComputedStyle(c).strokeDashoffset) / (2 * Math.PI * 40)")
+    arc = page.eval_on_selector(".ring-value", "c => 1 - parseFloat(getComputedStyle(c).strokeDashoffset.replace('calc(', '')) / (2 * Math.PI * 40)")
     check(f"{label}: anillo de avance general proporcional", abs(arc - gp) < 0.005, f"{arc:.3f} vs {gp:.3f}")
     ring_box = page.eval_on_selector(".ring", "e => e.getBoundingClientRect().toJSON()")
     lbl_box = page.eval_on_selector(".ring-label", "e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().toJSON(); }")
@@ -774,8 +797,25 @@ def phase5(page, label):
     delays = page.eval_on_selector_all("[data-bars] .bar", "els => els.map(e => parseFloat(getComputedStyle(e).transitionDelay))")
     check(f"{label}: barras entran una por una (retardo creciente)",
           all(b > a for a, b in zip(delays, delays[1:])) and delays[0] == 0, str(delays[:3]))
-    # Recargar para observar el inicio de la animación
+    # Recargar para observar la animación de entrada (solo la primera vez tras cargar la página)
+    # Un observador instalado antes de la carga anota el tablero en el mismo instante en que se pinta
+    # (leerlo después llega tarde: las clases de entrada se quitan al terminar)
+    page.add_init_script(INTRO_SPY_JS)
     page.reload(wait_until="domcontentloaded")
+    page.wait_for_selector("[data-bars] .bar", state="attached")
+    page.wait_for_function("window.__intro", timeout=5000)
+    intro = page.evaluate("window.__intro")
+    check(f"{label}: entrada de las tarjetas KPI escalonada y cifras que cuentan (aria-busy)",
+          intro["classes"] and intro["staggered"] and intro["busy"] and intro["first"] != str(len(SEED["contratos"])), str(intro))
+    if label == "movil":
+        # En celular las secciones de abajo esperan a aparecer en pantalla para entrar
+        # (el semáforo es la última sección: en 390 × 844 siempre queda fuera de la pantalla al cargar)
+        sem = "document.querySelector('[data-deadlines]').closest('section')"
+        waiting = page.evaluate(f"(() => {{ const s = {sem}; return {{ wait: s.classList.contains('intro-wait'), op: getComputedStyle(s).opacity }}; }})()")
+        page.locator("[data-deadlines]").scroll_into_view_if_needed()
+        page.wait_for_function(f"!{sem}.classList.contains('intro-wait')", timeout=5000)
+        check(f"{label}: el semáforo espera a aparecer al bajar para entrar", waiting["wait"] and waiting["op"] == "0", str(waiting))
+        page.locator("[data-bars]").scroll_into_view_if_needed()
     page.wait_for_function("document.querySelector('[data-bars] .bar')?.getBoundingClientRect().width > 0", timeout=5000)
     last_w = page.evaluate("(() => { const b = document.querySelectorAll('[data-bars] .bar'); return b[b.length - 1].getBoundingClientRect().width; })()")
     check(f"{label}: la primera barra arranca antes que la última", last_w == 0, str(last_w))
@@ -783,6 +823,21 @@ def phase5(page, label):
         Math.abs(b.getBoundingClientRect().width - b.parentElement.getBoundingClientRect().width * Number(b.dataset.value)) < 1)""",
                            timeout=10000)
     check(f"{label}: todas las barras llegan a su valor", True)
+    wait_counts(page)
+    texts_end = page.eval_on_selector_all("[data-bars] .bar-value", "els => els.map(e => e.textContent.trim())")
+    total_end = page.text_content("[data-kpi='contratos'] .kpi-value").strip()
+    check(f"{label}: las cifras terminan de contar en su valor exacto",
+          texts_end == exp_texts and total_end == str(len(SEED["contratos"])), f"{total_end}; {texts_end[:3]}")
+    page.evaluate("scrollTo(0, 0)")
+    # Al volver al tablero desde otra vista: sin animación de entrada, todo armado de una vez
+    goto_route(page, "consulta")
+    page.evaluate("location.hash = '#/tablero'")
+    page.wait_for_selector("[data-bars] .bar")
+    again = page.evaluate("""(() => ({ intro: document.querySelectorAll('#view [class*="intro-"]').length,
+        busy: document.getElementById('view').hasAttribute('aria-busy'),
+        full: [...document.querySelectorAll('[data-bars] .bar')].every(b =>
+            Math.abs(b.getBoundingClientRect().width - b.parentElement.getBoundingClientRect().width * Number(b.dataset.value)) < 1) }))()""")
+    check(f"{label}: al volver al tablero no se repite la entrada", again["intro"] == 0 and not again["busy"] and again["full"], str(again))
 
     # Tooltip al pasar el cursor / foco
     first = page.locator("[data-bars] .bar-row").first
@@ -885,6 +940,11 @@ def phase5(page, label):
     page.wait_for_selector("[data-bars] .bar")
     dur = page.eval_on_selector("[data-bars] .bar", "e => getComputedStyle(e).transitionDuration")
     check(f"{label}: movimiento reducido sin animación", dur == "0s", dur)
+    reduced = page.evaluate("""(() => ({ intro: document.querySelectorAll('[class*="intro-"]').length,
+        busy: document.getElementById('view').hasAttribute('aria-busy'),
+        total: document.querySelector("[data-kpi='contratos'] .kpi-value").textContent.trim() }))()""")
+    check(f"{label}: movimiento reducido sin entrada ni cifras que cuentan",
+          reduced["intro"] == 0 and not reduced["busy"] and reduced["total"] == str(len(SEED["contratos"])), str(reduced))
     page.emulate_media(reduced_motion="no-preference")
 
 
