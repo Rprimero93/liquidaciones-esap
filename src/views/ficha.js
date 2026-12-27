@@ -63,9 +63,9 @@ function renderSteps(root, c) {
       ${store.steps().map((p) => {
         const row = rows.find((r) => r.item === p.id);
         const state = row?.hecho ? 'completed' : (current?.id === p.id ? 'current' : 'pending');
-        return `<ds-step data-step="${p.id}" step="${p.id}" state="${state}"
+        return `<ds-step data-step="${escapeHtml(p.id)}" step="${escapeHtml(p.id)}" state="${state}"
           label="${escapeHtml(row?.etiqueta || p.nombre)}">${state === 'current'
-          ? `<p class="step-note">Etapa actual. <ds-button density="compact" data-done="${p.id}">Marcar como completado</ds-button></p>`
+          ? `<p class="step-note">Etapa actual. <ds-button density="compact" data-done="${escapeHtml(p.id)}">Marcar como completado</ds-button></p>`
           : ''}</ds-step>`;
       }).join('')}
     </div>`;
@@ -77,7 +77,7 @@ function renderAlerts(root, c) {
   const rows = store.itemsOf(c.id, 'alerta');
   box.innerHTML = store.alerts().map((a) => {
     const on = rows.find((r) => r.item === a.id)?.hecho;
-    return `<label class="check"><input type="checkbox" data-alert="${a.id}"${on ? ' checked' : ''}>
+    return `<label class="check"><input type="checkbox" data-alert="${escapeHtml(a.id)}"${on ? ' checked' : ''}>
       <span>${escapeHtml(a.nombre)}</span></label>`;
   }).join('');
 }
@@ -97,8 +97,8 @@ function renderLog(root, c) {
   more.setAttribute('aria-expanded', String(logExpanded));
   root.querySelector('[data-log]').innerHTML = rows.length
     ? rows.map((b) => `
-      <li data-origin="${b.origen}">
-        <time class="log-date"${b.fecha ? ` datetime="${b.fecha}"` : ''}>${b.fecha ? date(b.fecha) : 'Sin fecha'}</time>
+      <li data-origin="${escapeHtml(b.origen)}">
+        <time class="log-date"${b.fecha ? ` datetime="${escapeHtml(b.fecha)}"` : ''}>${b.fecha ? date(b.fecha) : 'Sin fecha'}</time>
         <p class="log-text">${escapeHtml(b.texto)}</p>
         <span class="log-origin">${b.origen === 'app' ? 'App' : b.origen === 'nota' ? 'Nota (Excel)' : 'Excel'}</span>
       </li>`).join('')
@@ -166,11 +166,11 @@ export function render(container, id) {
         <div class="date-grid">
           <div class="field">
             <span class="field-label" id="lbl-pc">Pérdida de competencia</span>
-            <ds-datepicker data-date="perdida_competencia" aria-labelledby="lbl-pc"${c.perdida_competencia ? ` value="${c.perdida_competencia}"` : ''}></ds-datepicker>
+            <ds-datepicker data-date="perdida_competencia" aria-labelledby="lbl-pc"${c.perdida_competencia ? ` value="${escapeHtml(c.perdida_competencia)}"` : ''}></ds-datepicker>
           </div>
           <div class="field">
             <span class="field-label" id="lbl-pl">Plazo para cierre</span>
-            <ds-datepicker data-date="plazo_cierre" aria-labelledby="lbl-pl"${c.plazo_cierre ? ` value="${c.plazo_cierre}"` : ''}></ds-datepicker>
+            <ds-datepicker data-date="plazo_cierre" aria-labelledby="lbl-pl"${c.plazo_cierre ? ` value="${escapeHtml(c.plazo_cierre)}"` : ''}></ds-datepicker>
             ${closingHint(c)}
           </div>
         </div>

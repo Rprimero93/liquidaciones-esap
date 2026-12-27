@@ -3,7 +3,7 @@
  * y restablecer a los datos del Excel (semilla). Formato en js/backup.js.
  */
 import * as store from '../js/store.js';
-import * as backup from '../js/backup.js';
+import * as backup from '../js/backup.js?v=20261227';
 import { confirmDialog, toast } from '../js/ui.js';
 import { escapeHtml } from '../js/format.js';
 

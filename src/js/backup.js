@@ -34,6 +34,22 @@ export const serialize = (backup) => JSON.stringify(backup, null, 2);
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+const ORIGINS = ['observacion', 'nota', 'app'];
+
+/** Ids de pasos o alertas: enteros positivos sin repetir. */
+function validIds(rows) {
+  const ids = rows.map((r) => (isObject(r) ? r.id : null));
+  return ids.every((id) => Number.isSafeInteger(id) && id > 0) && new Set(ids).size === ids.length;
+}
+
+/** Fecha vacía o real en formato AAAA-MM-DD (2026-02-30 no lo es). */
+function validDate(v) {
+  if (v === null || v === undefined || v === '') return true;
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
 /** Lista de problemas del estado (vacía = válido). */
 export function validateData(d) {
   if (!isObject(d)) return ['el contenido no es un objeto JSON'];
@@ -54,6 +70,21 @@ export function validateData(d) {
   const orphanLog = d.bitacora.filter((b) => !isObject(b) || !ids.has(b.contrato)).length;
   if (orphanAvances) errors.push(`${orphanAvances} avances apuntan a contratos que no existen`);
   if (orphanLog) errors.push(`${orphanLog} entradas de bitácora apuntan a contratos que no existen`);
+  if (errors.length) return errors; // lo que sigue supone filas bien formadas
+
+  // Valores que la ficha usa como identificador, fecha u origen
+  if (!validIds(d.pasos)) errors.push('los ids de los pasos deben ser enteros positivos sin repetir');
+  if (!validIds(d.alertas)) errors.push('los ids de las alertas deben ser enteros positivos sin repetir');
+  if (errors.length) return errors;
+  const items = { paso: new Set(d.pasos.map((p) => p.id)), alerta: new Set(d.alertas.map((a) => a.id)) };
+  const badAvances = d.avances.filter((a) => !(Object.hasOwn(items, a.tipo) && items[a.tipo].has(a.item))).length;
+  const badDates = d.contratos.filter((c) => !validDate(c.perdida_competencia) || !validDate(c.plazo_cierre)).length;
+  const badLogDates = d.bitacora.filter((b) => !validDate(b.fecha)).length;
+  const badOrigins = d.bitacora.filter((b) => !ORIGINS.includes(b.origen)).length;
+  if (badAvances) errors.push(`${badAvances} avances apuntan a un paso o una alerta que no existe`);
+  if (badDates) errors.push(`${badDates} contratos tienen una fecha inválida (se espera AAAA-MM-DD)`);
+  if (badLogDates) errors.push(`${badLogDates} entradas de bitácora tienen una fecha inválida (se espera AAAA-MM-DD)`);
+  if (badOrigins) errors.push(`${badOrigins} entradas de bitácora tienen un origen desconocido`);
   return errors;
 }
 

@@ -210,9 +210,9 @@ class DsStep extends HTMLElement {
     const isCurrent = state === 'current';
 
     this._label.textContent = this.getAttribute('label') || '';
-    this._circle.innerHTML = state === 'completed'
-      ? '<span aria-hidden="true">✓</span>'
-      : String(step);
+    // Desde el Core (su Fase 39): `step` entra como texto, nunca como HTML
+    if (state === 'completed') this._circle.innerHTML = '<span aria-hidden="true">✓</span>';
+    else this._circle.textContent = step;
 
     this._header.setAttribute('aria-expanded', String(isCurrent));
     this._panel.setAttribute('aria-hidden', String(!isCurrent));

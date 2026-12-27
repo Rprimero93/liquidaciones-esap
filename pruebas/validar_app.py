@@ -1295,7 +1295,85 @@ def phase6(page, label):
     page.screenshot(path=str(SHOTS / f"fase6_{label}_respaldo.png"), full_page=True)
 
 
-PHASES = {"2": phase2, "3": phase3, "4": phase4_and_secop, "5": phase5_and_hover, "6": phase6}
+INJECT = '"><img src=x onerror="window.__xss=1"><i a="'  # rompe el atributo e inserta una imagen que ejecuta código
+
+
+def altered_seeds():
+    """Copias de la semilla con un solo campo alterado: {caso: (datos, texto esperado en el aviso)}.
+    Los casos `html_*` llevan INJECT; el resto son valores sin HTML que tampoco son válidos."""
+    cid = next(c["id"] for c in SEED["contratos"] if c["tiene_tarjeta"]
+               and any(b["contrato"] == c["id"] for b in SEED["bitacora"]))
+
+    def make(change):
+        data = json.loads(json.dumps(SEED))
+        change(data)
+        return data
+
+    def contract(field, value):
+        return make(lambda d: next(c for c in d["contratos"] if c["id"] == cid).update({field: value}))
+
+    def log(field, value):  # todas las entradas: la ficha solo muestra las 5 más recientes
+        return make(lambda d: [b.update({field: value}) for b in d["bitacora"] if b["contrato"] == cid])
+
+    return cid, {
+        "html_paso_id": (make(lambda d: d["pasos"][-1].update(id=INJECT)), "pasos"),
+        "html_alerta_id": (make(lambda d: d["alertas"][-1].update(id=INJECT)), "alertas"),
+        "html_perdida_competencia": (contract("perdida_competencia", INJECT), "fecha"),
+        "html_plazo_cierre": (contract("plazo_cierre", INJECT), "fecha"),
+        "html_bitacora_origen": (log("origen", INJECT), "origen"),
+        "html_bitacora_fecha": (log("fecha", INJECT), "fecha"),
+        "paso_repetido": (make(lambda d: d["pasos"][-1].update(id=1)), "pasos"),
+        "paso_id_texto": (make(lambda d: d["pasos"][-1].update(id="12")), "pasos"),
+        "avance_tipo": (make(lambda d: d["avances"][0].update(tipo="otro")), "avances"),
+        "avance_item": (make(lambda d: d["avances"][0].update(item=99)), "avances"),
+        "fecha_irreal": (contract("plazo_cierre", "2026-02-30"), "fecha"),
+    }
+
+
+def injection_checks(page, label):
+    """Respaldo alterado: se rechaza al importar y, si ya estaba guardado, la ficha no lo interpreta como HTML."""
+    cid, cases = altered_seeds()
+    # Contexto propio: los datos alterados dan errores de consola esperados (ej. una fecha imposible)
+    context = page.context.browser.new_context(viewport=page.viewport_size)
+    pg = context.new_page()
+    base = page.url.split("#")[0]
+    pg.goto(base + "#/respaldo", wait_until="networkidle")
+    pg.wait_for_selector("[data-backup-summary]")
+    for name, (data, word) in cases.items():
+        file = f"{name}.json"
+        choose_file(pg, file, json.dumps(data))
+        toast_text = "[...document.querySelectorAll('ds-toast')].map(t => t.textContent).find(t => t.includes('%s'))" % file
+        pg.wait_for_function(f"document.querySelector('dialog.confirm-dialog[open]') || {toast_text}", timeout=5000)
+        opened = dialog_open(pg)
+        message = pg.evaluate(toast_text) or ""
+        if opened:
+            pg.click("dialog [data-dialog='cancel']")
+        check(f"{label}: respaldo alterado ({name}) se rechaza con su motivo",
+              not opened and word in message.split("esperado:")[-1] and stored(pg) is None, message or "lo aceptó")
+
+    # Los mismos datos puestos directo en localStorage (guardados antes de que existiera la validación)
+    for name, (data, _) in cases.items():
+        if not name.startswith("html_"):
+            continue
+        pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [STORAGE_KEY, json.dumps(data)])
+        pg.goto("about:blank")
+        pg.goto(f"{base}#/ficha/{cid}", wait_until="networkidle")
+        pg.wait_for_selector(".ficha ds-step")
+        # Imágenes inyectadas, también dentro del Shadow DOM de los componentes
+        found = pg.evaluate("""() => { const count = (root) => root.querySelectorAll('img[src="x"]').length
+            + [...root.querySelectorAll('*')].reduce((n, e) => n + (e.shadowRoot ? count(e.shadowRoot) : 0), 0);
+            return { img: count(document), ran: !!window.__xss }; }""")
+        check(f"{label}: datos alterados ya guardados ({name}) no ejecutan nada en la ficha",
+              found == {"img": 0, "ran": False}, str(found))
+    context.close()
+
+
+def phase6_and_injection(page, label):
+    phase6(page, label)
+    injection_checks(page, label)
+
+
+PHASES = {"2": phase2, "3": phase3, "4": phase4_and_secop, "5": phase5_and_hover, "6": phase6_and_injection}
 
 
 def run(browser, url, label, phases, **ctx):

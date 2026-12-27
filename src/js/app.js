@@ -3,14 +3,14 @@ import '../components/sidebar/sidebar.core.js';
 import '../components/button/button.core.js';
 import '../components/toast/toast.core.js';
 import '../components/dropdown/dropdown.core.js';
-import '../components/stepper/stepper.core.js';
+import '../components/stepper/stepper.core.js?v=20261227';
 import '../components/datepicker/datepicker.core.js';
 import * as store from './store.js';
 import { start } from './router.js';
 import * as tablero from '../views/tablero.js?v=20261215'; // versión: el celular no usa el tablero viejo de su caché
 import * as consulta from '../views/consulta.js';
-import * as ficha from '../views/ficha.js';
-import * as respaldo from '../views/respaldo.js';
+import * as ficha from '../views/ficha.js?v=20261227';
+import * as respaldo from '../views/respaldo.js?v=20261227';
 
 import { refreshSource } from './ui.js';
 
